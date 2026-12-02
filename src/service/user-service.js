@@ -3,7 +3,7 @@ import {getUserValidation, loginUserValidation, registerUserValidation, updateUs
 import { prismaClient } from "../application/database.js";
 import { ResponseError } from "../error/response-error.js";
 import bcrypt from "bcrypt";
-import {v4 as uuid} from "uuid";
+import { randomUUID } from "crypto";
 
 const register = async (request) => {
     const user = validate(registerUserValidation, request);
@@ -21,14 +21,14 @@ const register = async (request) => {
     });
 
     if(countEmail === 1){
-        throw new ResponseError(400, "Email alredy exists");
+        throw new ResponseError(400, "Email already exists");
     }else if(countUsername === 1){
-        throw new ResponseError(400, "Username alredy exists");
+        throw new ResponseError(400, "Username already exists");
     }
 
     user.password = await bcrypt.hash(user.password, 10);
 
-    user.id = uuid();
+    user.id = randomUUID();
 
     return prismaClient.user.create({
         data: user,
@@ -81,7 +81,7 @@ const login = async (request) => {
         throw new ResponseError(401, "Username or Password Wrong");
     }
 
-    const token = uuid().toString()
+    const token = randomUUID();
 
     return prismaClient.user.update({
         data: {

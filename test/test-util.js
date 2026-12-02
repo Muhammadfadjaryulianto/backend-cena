@@ -1,83 +1,74 @@
-import { prismaClient} from "../src/application/database.js";
 import bcrypt from "bcrypt";
-import { v4 as uuidv4 } from 'uuid';
-import path from 'path';
+import path from "path";
+import { prismaClient } from "../src/application/database.js";
+import { removeFile } from "../src/utils/file-helper.js";
 
-// Remove test user from the database
-export const removeTestUserRegister = async () => {
-    await prismaClient.user.deleteMany({
-        where: {
-           username: "test"
-        }
-    });
+export const TEST_PASSWORD = "Password_123";
+export const TEST_IMAGE_PATH = path.resolve(
+  process.cwd(),
+  "test",
+  "test-files",
+  "test-image.jpg",
+);
+
+const defaultUser = {
+  username: "test",
+  email: "test@example.com",
+  name: "test",
+  token: "test-token",
 };
 
-// Remove test user from the database
-export const removeTestUserLogin = async () => {
-    await prismaClient.user.deleteMany({
-        where: {
-           token: "test"
-        }
-    });
+const createdUserIds = [];
+
+// Header Authorization yang sesuai dengan auth-middleware ("Bearer <token>").
+export const authHeader = (token = defaultUser.token) => `Bearer ${token}`;
+
+export const createTestUser = async (overrides = {}) => {
+  const user = await prismaClient.user.create({
+    data: {
+      ...defaultUser,
+      ...overrides,
+      password: await bcrypt.hash(TEST_PASSWORD, 4),
+    },
+  });
+  createdUserIds.push(user.id);
+  return user;
 };
 
-export const createTestUser = async () => {
-    const uniqueUsername = `test_${uuidv4()}`;
-    const uniqueEmail = `test_${uuidv4()}@example.com`;
-    await prismaClient.user.create({
-        data: {
-            email: "test@gmail.com",
-            username: "test",
-            password: await bcrypt.hash("Sohibul_2807", 10),
-            name: "test",
-            token: "test",
-        }
-    })
-}
+export const getUserById = async (id) =>
+  prismaClient.user.findFirst({ where: { id } });
 
-export const getTestUser = async () => {
-    return prismaClient.user.findFirst({
-        where: {
-            token: "test"
-        }
+export const createTestProduct = async (userId, overrides = {}) =>
+  prismaClient.product.create({
+    data: {
+      judul_buku: "test",
+      nama_penulis: "test",
+      deskripsi: "test",
+      harga: "123456",
+      userId,
+      ...overrides,
+    },
+  });
+
+export const getTestProduct = async (userId) =>
+  prismaClient.product.findFirst({ where: { userId } });
+
+// Menghapus semua data uji (produk, file cover, dan pengguna) yang dibuat tes.
+export const removeAllTestData = async () => {
+  for (const id of createdUserIds.splice(0)) {
+    const products = await prismaClient.product.findMany({
+      where: { userId: id },
+      select: { cover: true },
     });
-}
 
-export const getTestUserLogout = async () => {
-    return prismaClient.user.findFirst({
-        where: {
-            name: "test"
-        }
-    });
-}
+    for (const product of products) {
+      await removeFile(product.cover);
+    }
 
-export const removeAllTestProducts = async () => {
-    const user = await getTestUser();
-    await prismaClient.product_test.deleteMany({
-        where: {
-            judul_buku: "test" 
-        }
-    });
-}
+    await prismaClient.product.deleteMany({ where: { userId: id } });
+    await prismaClient.user.deleteMany({ where: { id } });
+  }
 
-export const createTestProduct = async () => {
-    const filePath = path.resolve(__dirname, 'test-files', 'test-image.jpg'); // Path to a test image file
-    await prismaClient.product.create({
-        data: {
-            judul_buku: "test",
-            nama_penulis: "test",
-            deskripsi: "test",
-            harga: "123456",
-            cover: filePath
-        }
-    })
-}
-
-export const getTestProduct = async () => {
-    const user = await getTestUser();
-    return prismaClient.product_test.findFirst({
-        where: {
-            judul_buku: "test"
-        }
-    })
-}
+  // Pengguna yang dibuat lewat endpoint register (tidak tercatat di atas).
+  await prismaClient.user.deleteMany({ where: { email: defaultUser.email } });
+};
