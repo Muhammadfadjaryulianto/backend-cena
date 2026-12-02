@@ -1,321 +1,260 @@
 import supertest from "supertest";
-import {createTestProduct, createTestUser, getTestProduct, removeAllTestProducts, removeTestUser, removeTestUserLogin} from "./test-util.js";
-import {app} from "../src/application/app.js"
-import { logger } from "../src/application/logging.js";
-import path from 'path';
+import { app } from "../src/application/app.js";
+import {
+  TEST_IMAGE_PATH,
+  authHeader,
+  createTestProduct,
+  createTestUser,
+  getTestProduct,
+  removeAllTestData,
+} from "./test-util.js";
 
-describe.only('POST /api/products', function () {
+const productFields = {
+  judul_buku: "test",
+  nama_penulis: "test",
+  deskripsi: "test",
+  harga: "123456",
+};
 
-    // beforeEach(async () => {
-    //     await createTestUser();
-    // })
+let user;
+let otherUser;
 
-    afterEach(async () => {
-        await removeAllTestProducts();
-        // await removeTestUserLogin();
-    })
+beforeEach(async () => {
+  user = await createTestUser();
+  otherUser = await createTestUser({
+    username: "other",
+    email: "other@example.com",
+    name: "other",
+    token: "other-token",
+  });
+});
 
-    it('should can create new product', async () => {
-        const filePath = path.resolve(__dirname, 'test-files', 'test-image.jpg'); // Path to a test image file
-        const result = await supertest(app)
-            .post("/api/products")
-            .field('judul_buku', 'test')
-            .field('nama_penulis', 'test')
-            .field('deskripsi', 'test')
-            .field('harga', '123456')
-            .attach('cover', filePath);
-            // .set('Authorization', 'test')
-        
-        logger.info(result.body);
+afterEach(async () => {
+  await removeAllTestData();
+});
 
-        expect(result.status).toBe(200);
-        expect(result.body.data.id).toBeDefined();
-        expect(result.body.data.cover).toBeDefined();
-        expect(result.body.data.judul_buku).toBe("test");
-        expect(result.body.data.nama_penulis).toBe("test");
-        expect(result.body.data.deskripsi).toBe("test");
-        expect(result.body.data.harga).toBe("123456");
-        expect(result.body.cover_url).toBeDefined();
-    },10000);
-})
+describe("POST /api/products", () => {
+  it("should create a product with a cover", async () => {
+    const result = await supertest(app)
+      .post("/api/products")
+      .set("Authorization", authHeader())
+      .field(productFields)
+      .attach("cover", TEST_IMAGE_PATH);
 
-describe('GET /api/products/:productId', function () {
+    expect(result.status).toBe(201);
+    expect(result.body.data.id).toBeDefined();
+    expect(result.body.data.judul_buku).toBe("test");
+    expect(result.body.data.nama_penulis).toBe("test");
+    expect(result.body.data.deskripsi).toBe("test");
+    expect(result.body.data.harga).toBe("123456");
+    expect(result.body.data.cover).toMatch(/\/api\/cover\/cover_.+\.jpg$/);
+  });
 
-    afterEach(async () => {
-        await removeAllTestProducts();
-    })
+  it("should create a product without a cover", async () => {
+    const result = await supertest(app)
+      .post("/api/products")
+      .set("Authorization", authHeader())
+      .field(productFields);
 
-    it('should can get product', async () => {
-        const filePath = path.resolve(__dirname, 'test-files', 'test-image.jpg'); // Path to a test image file
-        let result = await supertest(app)
-            .post("/api/products")
-            .field('judul_buku', 'test')
-            .field('nama_penulis', 'test')
-            .field('deskripsi', 'test')
-            .field('harga', '123456')
-            .attach('cover', filePath);
-            // .set('Authorization', 'test')
-        
-        logger.info(result.body);
+    expect(result.status).toBe(201);
+    expect(result.body.data.cover).toBeNull();
+  });
 
-        expect(result.status).toBe(200);
-        expect(result.body.data.id).toBeDefined();
-        expect(result.body.data.cover).toBeDefined();
-        expect(result.body.data.judul_buku).toBe("test");
-        expect(result.body.data.nama_penulis).toBe("test");
-        expect(result.body.data.deskripsi).toBe("test");
-        expect(result.body.data.harga).toBe("123456");
-        expect(result.body.cover_url).toBeDefined();
+  it("should derive the file extension from the mimetype, not the filename", async () => {
+    const result = await supertest(app)
+      .post("/api/products")
+      .set("Authorization", authHeader())
+      .field(productFields)
+      .attach("cover", Buffer.from("<script>alert(1)</script>"), {
+        filename: "evil.html",
+        contentType: "image/png",
+      });
 
-        const testProduct = await getTestProduct();
-        result = await supertest(app)
-            .get("/api/products/" + testProduct.id)
+    expect(result.status).toBe(201);
+    expect(result.body.data.cover).toMatch(/\.png$/);
+    expect(result.body.data.cover).not.toMatch(/\.html/);
+  });
 
-        logger.info(result.body);
+  it("should reject an unsupported file type", async () => {
+    const result = await supertest(app)
+      .post("/api/products")
+      .set("Authorization", authHeader())
+      .field(productFields)
+      .attach("cover", Buffer.from("plain text"), {
+        filename: "note.txt",
+        contentType: "text/plain",
+      });
 
-        expect(result.status).toBe(200);
-        expect(result.body.data.id).toBe(testProduct.id);
-        expect(result.body.data.judul_buku).toBe(testProduct.judul_buku);
-        expect(result.body.data.nama_penulis).toBe(testProduct.nama_penulis);
-        expect(result.body.data.deskripsi).toBe(testProduct.deskripsi);
-        expect(result.body.data.harga).toBe(testProduct.harga);
-        expect(result.body.data.cover).toBe(testProduct.cover);
-    });
+    expect(result.status).toBe(400);
+    expect(result.body.errors).toBe("Format file tidak didukung");
+  });
 
-    it('should return 404 if product id is notfound', async () => {
-        const filePath = path.resolve(__dirname, 'test-files', 'test-image.jpg'); // Path to a test image file
-        let result = await supertest(app)
-            .post("/api/products")
-            .field('judul_buku', 'test')
-            .field('nama_penulis', 'test')
-            .field('deskripsi', 'test')
-            .field('harga', '123456')
-            .attach('cover', filePath);
-        
-        logger.info(result.body);
+  it("should reject if the request is invalid", async () => {
+    const result = await supertest(app)
+      .post("/api/products")
+      .set("Authorization", authHeader())
+      .field({ ...productFields, judul_buku: "" });
 
-        expect(result.status).toBe(200);
-        expect(result.body.data.id).toBeDefined();
-        expect(result.body.data.cover).toBeDefined();
-        expect(result.body.data.judul_buku).toBe("test");
-        expect(result.body.data.nama_penulis).toBe("test");
-        expect(result.body.data.deskripsi).toBe("test");
-        expect(result.body.data.harga).toBe("123456");
-        expect(result.body.cover_url).toBeDefined();
+    expect(result.status).toBe(400);
+    expect(result.body.errors).toBeDefined();
+  });
 
-        const testProduct = await getTestProduct();
-        result = await supertest(app)
-            .get("/api/products/" + (testProduct.id + 1))
+  it("should reject without a token", async () => {
+    const result = await supertest(app)
+      .post("/api/products")
+      .field(productFields);
 
-        logger.info(result.body);
+    expect(result.status).toBe(401);
+  });
+});
 
-        expect(result.status).toBe(404);
-    });
-})
+describe("GET /api/products", () => {
+  it("should only return the products of the current user", async () => {
+    await createTestProduct(user.id, { judul_buku: "milik saya" });
+    await createTestProduct(otherUser.id, { judul_buku: "milik orang lain" });
 
-describe('PUT /api/products/:productId', function () {
-    // beforeEach(async () => {
-    //     await createTestUser();
-    // })
+    const result = await supertest(app)
+      .get("/api/products")
+      .set("Authorization", authHeader());
 
-    afterEach(async () => {
-        await removeAllTestProducts();
-        // await removeTestUserLogin();
-    },10000)
+    expect(result.status).toBe(200);
+    expect(result.body.data).toHaveLength(1);
+    expect(result.body.data[0].judul_buku).toBe("milik saya");
+  });
+});
 
-    it('should can update existing product', async () => {
-        const filePath = path.resolve(__dirname, 'test-files', 'test-image.jpg'); // Path to a test image file
-        let result = await supertest(app)
-            .post("/api/products")
-            .field('judul_buku', 'test')
-            .field('nama_penulis', 'test')
-            .field('deskripsi', 'test')
-            .field('harga', '123456')
-            .attach('cover', filePath);
-            // .set('Authorization', 'test')
-        
-        logger.info(result.body);
+describe("GET /api/products/:productId", () => {
+  it("should get a product", async () => {
+    const product = await createTestProduct(user.id);
 
-        expect(result.status).toBe(200);
-        expect(result.body.data.id).toBeDefined();
-        expect(result.body.data.cover).toBeDefined();
-        expect(result.body.data.judul_buku).toBe("test");
-        expect(result.body.data.nama_penulis).toBe("test");
-        expect(result.body.data.deskripsi).toBe("test");
-        expect(result.body.data.harga).toBe("123456");
-        expect(result.body.cover_url).toBeDefined();
+    const result = await supertest(app)
+      .get(`/api/products/${product.id}`)
+      .set("Authorization", authHeader());
 
-        const testProduct = await getTestProduct();
-        result = await supertest(app)
-            .put("/api/products/" + testProduct.id)
-            .field('judul_buku', 'judul baru')
-            .field('nama_penulis', 'nama penulis baru')
-            .field('deskripsi', 'deskripsi baru')
-            .field('harga', '678910')
-            .attach('cover', filePath)
-            // .set('Authorization', 'test')
+    expect(result.status).toBe(200);
+    expect(result.body.data.id).toBe(product.id);
+    expect(result.body.data.judul_buku).toBe(product.judul_buku);
+    expect(result.body.data.harga).toBe(product.harga);
+  });
 
-        logger.info(result.body);
+  it("should return 404 if the product does not exist", async () => {
+    const product = await createTestProduct(user.id);
 
-        expect(result.status).toBe(200);
-        expect(result.body.data.id).toBe(testProduct.id);
-        expect(result.body.data.judul_buku).toBe('judul baru');
-        expect(result.body.data.nama_penulis).toBe('nama penulis baru');
-        expect(result.body.data.deskripsi).toBe('deskripsi baru');
-        expect(result.body.data.harga).toBe('678910');
-        expect(result.body.data.cover).toBeDefined();
-    });
+    const result = await supertest(app)
+      .get(`/api/products/${product.id + 1}`)
+      .set("Authorization", authHeader());
 
-    it('should reject if request product not valid', async () => {
-        const filePath = path.resolve(__dirname, 'test-files', 'test-image.jpg'); // Path to a test image file
-        let result = await supertest(app)
-            .post("/api/products")
-            .field('judul_buku', 'test')
-            .field('nama_penulis', 'test')
-            .field('deskripsi', 'test')
-            .field('harga', '123456')
-            .attach('cover', filePath);
-            // .set('Authorization', 'test')
-        
-        logger.info(result.body);
+    expect(result.status).toBe(404);
+  });
 
-        expect(result.status).toBe(200);
-        expect(result.body.data.id).toBeDefined();
-        expect(result.body.data.cover).toBeDefined();
-        expect(result.body.data.judul_buku).toBe("test");
-        expect(result.body.data.nama_penulis).toBe("test");
-        expect(result.body.data.deskripsi).toBe("test");
-        expect(result.body.data.harga).toBe("123456");
-        expect(result.body.cover_url).toBeDefined();
+  it("should not expose a product owned by another user", async () => {
+    const product = await createTestProduct(otherUser.id);
 
-        const testProduct = await getTestProduct();
-        result = await supertest(app)
-            .put("/api/products/" + testProduct.id)
-            .field('judul_buku', '')
-            .field('nama_penulis', '')
-            .field('deskripsi', 'deskripsi baru')
-            .field('harga', '6789101234059876')
-            .attach('cover', filePath)
-            // .set('Authorization', 'test')
+    const result = await supertest(app)
+      .get(`/api/products/${product.id}`)
+      .set("Authorization", authHeader());
 
-        logger.info(result.body);
+    expect(result.status).toBe(404);
+  });
+});
 
-        expect(result.status).toBe(400);
-    });
+describe("PUT /api/products/:productId", () => {
+  it("should update an existing product", async () => {
+    const product = await createTestProduct(user.id);
 
-    it('should reject if product not found', async () => {
-        const filePath = path.resolve(__dirname, 'test-files', 'test-image.jpg'); // Path to a test image file
-        let result = await supertest(app)
-            .post("/api/products")
-            .field('judul_buku', 'test')
-            .field('nama_penulis', 'test')
-            .field('deskripsi', 'test')
-            .field('harga', '123456')
-            .attach('cover', filePath);
-            // .set('Authorization', 'test')
-        
-        logger.info(result.body);
+    const result = await supertest(app)
+      .put(`/api/products/${product.id}`)
+      .set("Authorization", authHeader())
+      .field({
+        judul_buku: "judul baru",
+        nama_penulis: "penulis baru",
+        deskripsi: "deskripsi baru",
+        harga: "678910",
+      })
+      .attach("cover", TEST_IMAGE_PATH);
 
-        expect(result.status).toBe(200);
-        expect(result.body.data.id).toBeDefined();
-        expect(result.body.data.cover).toBeDefined();
-        expect(result.body.data.judul_buku).toBe("test");
-        expect(result.body.data.nama_penulis).toBe("test");
-        expect(result.body.data.deskripsi).toBe("test");
-        expect(result.body.data.harga).toBe("123456");
-        expect(result.body.cover_url).toBeDefined();
+    expect(result.status).toBe(200);
+    expect(result.body.data.id).toBe(product.id);
+    expect(result.body.data.judul_buku).toBe("judul baru");
+    expect(result.body.data.nama_penulis).toBe("penulis baru");
+    expect(result.body.data.deskripsi).toBe("deskripsi baru");
+    expect(result.body.data.harga).toBe("678910");
+    expect(result.body.data.cover).toMatch(/\.jpg$/);
+  });
 
-        const testProduct = await getTestProduct();
-        result = await supertest(app)
-            .put("/api/products/" + (testProduct.id + 1))
-            .field('judul_buku', 'judul buku baru')
-            .field('nama_penulis', 'nama penulis baru')
-            .field('deskripsi', 'deskripsi baru')
-            .field('harga', '678910')
-            .attach('cover', filePath)
-            // .set('Authorization', 'test')
+  it("should reject if the request is invalid", async () => {
+    const product = await createTestProduct(user.id);
 
-        logger.info(result.body);
+    const result = await supertest(app)
+      .put(`/api/products/${product.id}`)
+      .set("Authorization", authHeader())
+      .field({
+        judul_buku: "",
+        nama_penulis: "",
+        deskripsi: "deskripsi baru",
+        harga: "6789101234059876",
+      });
 
-        expect(result.status).toBe(404);
-    });
-})
+    expect(result.status).toBe(400);
+  });
 
-describe('DELETE /api/products/:productId', function (){
-    beforeEach(async () => {
-        await createTestUser();
-    })
+  it("should return 404 if the product does not exist", async () => {
+    const product = await createTestProduct(user.id);
 
-    afterEach(async () => {
-        await removeAllTestProducts();
-        await removeTestUserLogin();
-    })
-    
-    it('should deleted existing product', async () => {
-        const filePath = path.resolve(__dirname, 'test-files', 'test-image.jpg'); // Path to a test image file
-        let result = await supertest(app)
-            .post("/api/products")
-            .set('Authorization', 'test')
-            .field('judul_buku', 'test')
-            .field('nama_penulis', 'test')
-            .field('deskripsi', 'test')
-            .field('harga', '123456')
-            .attach('cover', filePath);
-        
-        logger.info(result.body);
+    const result = await supertest(app)
+      .put(`/api/products/${product.id + 1}`)
+      .set("Authorization", authHeader())
+      .field({ ...productFields, judul_buku: "judul baru" });
 
-        expect(result.status).toBe(200);
-        expect(result.body.data.id).toBeDefined();
-        expect(result.body.data.cover).toBeDefined();
-        expect(result.body.data.judul_buku).toBe("test");
-        expect(result.body.data.nama_penulis).toBe("test");
-        expect(result.body.data.deskripsi).toBe("test");
-        expect(result.body.data.harga).toBe("123456");
-        expect(result.body.cover_url).toBeDefined();
+    expect(result.status).toBe(404);
+  });
 
-        let testProduct = await getTestProduct();
-        result = await supertest(app)
-            .delete('/api/products/' + testProduct.id)
-            .set('Authorization', 'test');
+  it("should not update a product owned by another user", async () => {
+    const product = await createTestProduct(otherUser.id);
 
-        logger.info(result.body);
+    const result = await supertest(app)
+      .put(`/api/products/${product.id}`)
+      .set("Authorization", authHeader())
+      .field({ ...productFields, judul_buku: "judul baru" });
 
-        expect(result.status).toBe(200);
-        expect(result.body.data).toBe("berhasil di hapus");
+    expect(result.status).toBe(404);
 
-        testProduct = await getTestProduct();
-        expect(testProduct).toBeNull();
-    });
+    const saved = await getTestProduct(otherUser.id);
+    expect(saved.judul_buku).toBe("test");
+  });
+});
 
-    it('should reject if product not found', async () => {
-        const filePath = path.resolve(__dirname, 'test-files', 'test-image.jpg'); // Path to a test image file
-        let result = await supertest(app)
-            .post("/api/products")
-            .set('Authorization', 'test')
-            .field('judul_buku', 'test')
-            .field('nama_penulis', 'test')
-            .field('deskripsi', 'test')
-            .field('harga', '123456')
-            .attach('cover', filePath);
-        
-        logger.info(result.body);
+describe("DELETE /api/products/:productId", () => {
+  it("should delete an existing product", async () => {
+    const product = await createTestProduct(user.id);
 
-        expect(result.status).toBe(200);
-        expect(result.body.data.id).toBeDefined();
-        expect(result.body.data.cover).toBeDefined();
-        expect(result.body.data.judul_buku).toBe("test");
-        expect(result.body.data.nama_penulis).toBe("test");
-        expect(result.body.data.deskripsi).toBe("test");
-        expect(result.body.data.harga).toBe("123456");
-        expect(result.body.cover_url).toBeDefined();
+    const result = await supertest(app)
+      .delete(`/api/products/${product.id}`)
+      .set("Authorization", authHeader());
 
-        let testProduct = await getTestProduct();
-        result = await supertest(app)
-            .delete('/api/products/' + (testProduct.id + 1))
-            .set('Authorization', 'test');
+    expect(result.status).toBe(200);
+    expect(result.body.data).toBe("berhasil di hapus");
+    expect(await getTestProduct(user.id)).toBeNull();
+  });
 
-        logger.info(result.body);
+  it("should return 404 if the product does not exist", async () => {
+    const product = await createTestProduct(user.id);
 
-        expect(result.status).toBe(404);
-    });
-})
+    const result = await supertest(app)
+      .delete(`/api/products/${product.id + 1}`)
+      .set("Authorization", authHeader());
+
+    expect(result.status).toBe(404);
+  });
+
+  it("should not delete a product owned by another user", async () => {
+    const product = await createTestProduct(otherUser.id);
+
+    const result = await supertest(app)
+      .delete(`/api/products/${product.id}`)
+      .set("Authorization", authHeader());
+
+    expect(result.status).toBe(404);
+    expect(await getTestProduct(otherUser.id)).not.toBeNull();
+  });
+});

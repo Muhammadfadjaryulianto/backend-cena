@@ -1,367 +1,268 @@
-import supertest from "supertest"
-import {app} from "../src/application/app.js"
-import { logger } from "../src/application/logging.js"
-import { createTestUser, getTestUser, getTestUserLogout, removeTestUserLogin, removeTestUserRegister } from "./test-util.js"
+import supertest from "supertest";
 import bcrypt from "bcrypt";
+import { app } from "../src/application/app.js";
+import {
+  TEST_PASSWORD,
+  authHeader,
+  createTestUser,
+  getUserById,
+  removeAllTestData,
+} from "./test-util.js";
 
-describe('POST /api/users', function() {
-
-    afterEach(async () => {
-        await removeTestUserRegister();
-    });
-
-    it('should can register new user', async () => {
-        const result = await supertest(app)
-            .post('/api/users')
-            .send({
-                email: 'sohibul2807@gmail.com',
-                username: 'test',
-                password: 'Sohibul_2807',
-                name: 'test'
-            });
-        
-        logger.info(result.body);
-
-        expect(result.status).toBe(200);
-        expect(result.body.data.email).toBe("sohibul2807@gmail.com");
-        expect(result.body.data.username).toBe("test");
-        expect(result.body.data.name).toBe("test");
-        expect(result.body.data.password).toBeUndefined;
-    }, 10000);
-
-    it('should reject if request is invalid', async () => {
-        const result = await supertest(app)
-            .post('/api/users')
-            .send({
-                email: '',
-                username: '',
-                password: '',
-                name: ''
-            });
-        
-        logger.info(result.body);
-
-        expect(result.status).toBe(400);
-        expect(result.body.errors).toBeDefined();
-    });
-
-    it('should reject if email alredy registered', async () => {
-        let result = await supertest(app)
-            .post('/api/users')
-            .send({
-                email: 'sohibul2807@gmail.com',
-                username: 'test',
-                password: 'Sohibul_2807',
-                name: 'test'
-            });
-
-        logger.info(result.body);
-        
-        expect(result.status).toBe(200);
-        expect(result.body.data.email).toBe("sohibul2807@gmail.com");
-        expect(result.body.data.username).toBe("test");
-        expect(result.body.data.name).toBe("test");
-        expect(result.body.data.password).toBeUndefined;
-
-        result = await supertest(app)
-            .post('/api/users')
-            .send({
-                email: 'sohibul2807@gmail.com',
-                username: 'newusername',
-                password: 'Sohibul_2807',
-                name: 'newname'
-            });
-        
-        logger.info(result.body);
-        
-        expect(result.status).toBe(400);
-        expect(result.body.errors).toBeDefined();
-    });
-
-    it('should reject if username alredy registered', async () => {
-        let result = await supertest(app)
-            .post('/api/users')
-            .send({
-                email: 'sohibul2807@gmail.com',
-                username: 'test',
-                password: 'Sohibul_2807',
-                name: 'test'
-            });
-
-        logger.info(result.body);
-        
-        expect(result.status).toBe(200);
-        expect(result.body.data.email).toBe("sohibul2807@gmail.com");
-        expect(result.body.data.username).toBe("test");
-        expect(result.body.data.name).toBe("test");
-        expect(result.body.data.password).toBeUndefined;
-
-        result = await supertest(app)
-            .post('/api/users')
-            .send({
-                email: 'newemail@gmail.com',
-                username: 'test',
-                password: 'Sohibul_2807',
-                name: 'newname'
-            });
-        
-        logger.info(result.body);
-        
-        expect(result.status).toBe(400);
-        expect(result.body.errors).toBeDefined();
-    });
-
+afterEach(async () => {
+  await removeAllTestData();
 });
 
-describe('POST /api/users/login', function() {
-    beforeEach(async () => {
-        await createTestUser();
+describe("POST /api/users", () => {
+  it("should register a new user", async () => {
+    const result = await supertest(app).post("/api/users").send({
+      email: "test@example.com",
+      username: "test",
+      password: TEST_PASSWORD,
+      name: "test",
     });
 
-    afterEach(async () => {
-        await removeTestUserLogin();
+    expect(result.status).toBe(201);
+    expect(result.body.data.email).toBe("test@example.com");
+    expect(result.body.data.username).toBe("test");
+    expect(result.body.data.name).toBe("test");
+    expect(result.body.data.password).toBeUndefined();
+  });
+
+  it("should reject if request is invalid", async () => {
+    const result = await supertest(app).post("/api/users").send({
+      email: "",
+      username: "",
+      password: "",
+      name: "",
     });
 
-    it('should can login', async () => {
-        const result = await supertest(app)
-            .post('/api/users/login')
-            .send({
-                email: "sohibul2807@gmail.com",
-                password: "Sohibul_2807"
-            });
-        
-        logger.info(result.body);
+    expect(result.status).toBe(400);
+    expect(result.body.errors).toBeDefined();
+  });
 
-        expect(result.status).toBe(200);
-        expect(result.body.data).toBeDefined();
-        expect(result.body.data.token).toBeDefined();
-        expect(result.body.data.token).not.toBe("test");
+  it("should reject if email is already registered", async () => {
+    await createTestUser();
+
+    const result = await supertest(app).post("/api/users").send({
+      email: "test@example.com",
+      username: "another_username",
+      password: TEST_PASSWORD,
+      name: "another name",
     });
 
-    it('should reject login if request is invalid', async () => {
-        const result = await supertest(app)
-            .post('/api/users/login')
-            .send({
-                email: "",
-                password: ""
-            });
-        
-        logger.info(result.body);
+    expect(result.status).toBe(400);
+    expect(result.body.errors).toBe("Email already exists");
+  });
 
-        expect(result.status).toBe(400);
-        expect(result.body.errors).toBeDefined();
+  it("should reject if username is already registered", async () => {
+    await createTestUser();
+
+    const result = await supertest(app).post("/api/users").send({
+      email: "another@example.com",
+      username: "test",
+      password: TEST_PASSWORD,
+      name: "another name",
     });
 
-    it('should reject login if password is wrong', async () => {
-        const result = await supertest(app)
-            .post('/api/users/login')
-            .send({
-                email: "sohibul2807@gmail.com",
-                password: "wrong_password"
-            });
-        
-        logger.info(result.body);
+    expect(result.status).toBe(400);
+    expect(result.body.errors).toBe("Username already exists");
+  });
+});
 
-        expect(result.status).toBe(401);
-        expect(result.body.errors).toBeDefined();
+describe("POST /api/users/login", () => {
+  beforeEach(async () => {
+    await createTestUser();
+  });
+
+  it("should login with email", async () => {
+    const result = await supertest(app).post("/api/users/login").send({
+      email: "test@example.com",
+      password: TEST_PASSWORD,
     });
 
-    it('should reject login if email is unregistered', async () => {
-        const result = await supertest(app)
-            .post('/api/users/login')
-            .send({
-                email: "unregistered@gmail.com",
-                password: "Sohibul_2807"
-            });
-        
-        logger.info(result.body);
+    expect(result.status).toBe(200);
+    expect(result.body.data.token).toBeDefined();
+    expect(result.body.data.token).not.toBe("test-token");
+  });
 
-        expect(result.status).toBe(401);
-        expect(result.body.errors).toBeDefined();
+  it("should login with username", async () => {
+    const result = await supertest(app).post("/api/users/login").send({
+      username: "test",
+      password: TEST_PASSWORD,
     });
 
-    it('should reject login if username is unregistered', async () => {
-        const result = await supertest(app)
-            .post('/api/users/login')
-            .send({
-                username: "unregistered_user",
-                password: "Sohibul_2807"
-            });
-        
-        logger.info(result.body);
+    expect(result.status).toBe(200);
+    expect(result.body.data.token).toBeDefined();
+  });
 
-        expect(result.status).toBe(401);
-        expect(result.body.errors).toBeDefined();
-    });
-})
-
-describe('GET /api/users/current', function () {
-    beforeEach(async () => {
-        await createTestUser();
+  it("should reject if request is invalid", async () => {
+    const result = await supertest(app).post("/api/users/login").send({
+      email: "",
+      password: "",
     });
 
-    afterEach(async () => {
-        await removeTestUserLogin();
+    expect(result.status).toBe(400);
+    expect(result.body.errors).toBeDefined();
+  });
+
+  it("should reject if password is wrong", async () => {
+    const result = await supertest(app).post("/api/users/login").send({
+      email: "test@example.com",
+      password: "wrong_password",
     });
 
-    it('should can get current user', async () => {
-        const result = await supertest(app)
-            .get('/api/users/current')
-            .set('Authorization', 'test');
-        
-        expect(result.status).toBe(200);
-        expect(result.body.data.username).toBe('test');
-        expect(result.body.data.name).toBe('test');
+    expect(result.status).toBe(401);
+    expect(result.body.errors).toBeDefined();
+  });
+
+  it("should reject if email is unregistered", async () => {
+    const result = await supertest(app).post("/api/users/login").send({
+      email: "unregistered@example.com",
+      password: TEST_PASSWORD,
     });
 
-    it('should reject if token is invalid', async () => {
-        const result = await supertest(app)
-            .get('/api/users/current')
-            .set('Authorization', 'wrongToken');
-        
-        expect(result.status).toBe(401);
-        expect(result.body.errors).toBeDefined();
-    });
-})
+    expect(result.status).toBe(401);
+    expect(result.body.errors).toBeDefined();
+  });
 
-describe('PATCH /api/users/current', function () {
-    beforeEach(async () => {
-        await createTestUser();
+  it("should reject if username is unregistered", async () => {
+    const result = await supertest(app).post("/api/users/login").send({
+      username: "unregistered_user",
+      password: TEST_PASSWORD,
     });
 
-    afterEach(async () => {
-        await removeTestUserLogin();
-    });
+    expect(result.status).toBe(401);
+    expect(result.body.errors).toBeDefined();
+  });
+});
 
-    it('should can update user', async () => {
-        const result = await supertest(app)
-            .patch("/api/users/current")
-            .set('Authorization', 'test')
-            .send({
-                email: "newEmail@gmail.com",
-                username: "newUsername",
-                password: "newPassword",
-                name: "newName"
-            });
+describe("GET /api/users/current", () => {
+  beforeEach(async () => {
+    await createTestUser();
+  });
 
-        logger.info(result.body);
+  it("should get the current user", async () => {
+    const result = await supertest(app)
+      .get("/api/users/current")
+      .set("Authorization", authHeader());
 
-        expect(result.status).toBe(200);
-        expect(result.body.data.username).toBe("newUsername");
-        expect(result.body.data.email).toBe("newEmail@gmail.com");
-        expect(result.body.data.name).toBe("newName");
+    expect(result.status).toBe(200);
+    expect(result.body.data.username).toBe("test");
+    expect(result.body.data.name).toBe("test");
+    expect(result.body.data.password).toBeUndefined();
+  });
 
-        const user = await getTestUser();
-        expect(await bcrypt.compare("newPassword", user.password)).toBe(true);
-    }, 10000)
+  it("should reject if token is invalid", async () => {
+    const result = await supertest(app)
+      .get("/api/users/current")
+      .set("Authorization", authHeader("wrong-token"));
 
-    it('should can update user email', async () => {
-        const result = await supertest(app)
-            .patch("/api/users/current")
-            .set('Authorization', 'test')
-            .send({
-                email: "newEmail@gmail.com",
-            });
+    expect(result.status).toBe(401);
+    expect(result.body.errors).toBeDefined();
+  });
 
-        logger.info(result.body);
+  it("should reject if the Bearer prefix is missing", async () => {
+    const result = await supertest(app)
+      .get("/api/users/current")
+      .set("Authorization", "test-token");
 
-        expect(result.status).toBe(200);
-        expect(result.body.data.username).toBe("test");
-        expect(result.body.data.name).toBe("test");
-        expect(result.body.data.email).toBe("newEmail@gmail.com");
-    })
+    expect(result.status).toBe(401);
+  });
 
-    it('should can update user username', async () => {
-        const result = await supertest(app)
-            .patch("/api/users/current")
-            .set('Authorization', 'test')
-            .send({
-                username: "newUsername",
-            });
+  it("should reject if there is no Authorization header", async () => {
+    const result = await supertest(app).get("/api/users/current");
 
-        logger.info(result.body);
+    expect(result.status).toBe(401);
+  });
+});
 
-        expect(result.status).toBe(200);
-        expect(result.body.data.email).toBe("sohibul2807@gmail.com");
-        expect(result.body.data.username).toBe("newUsername");
-    }, 10000)
+describe("PATCH /api/users/current", () => {
+  let user;
 
-    it('should can update user name', async () => {
-        const result = await supertest(app)
-            .patch("/api/users/current")
-            .set('Authorization', 'test')
-            .send({
-                name: "newName",
-            });
+  beforeEach(async () => {
+    user = await createTestUser();
+  });
 
-        logger.info(result.body);
+  it("should update all fields", async () => {
+    const result = await supertest(app)
+      .patch("/api/users/current")
+      .set("Authorization", authHeader())
+      .send({
+        email: "new@example.com",
+        username: "new_username",
+        password: "New_Password_1",
+        name: "New Name",
+      });
 
-        expect(result.status).toBe(200);
-        expect(result.body.data.username).toBe("test");
-        expect(result.body.data.name).toBe("newName");
-    })
+    expect(result.status).toBe(200);
+    expect(result.body.data.username).toBe("new_username");
+    expect(result.body.data.email).toBe("new@example.com");
+    expect(result.body.data.name).toBe("New Name");
 
-    it('should can update user password', async () => {
-        const result = await supertest(app)
-            .patch("/api/users/current")
-            .set('Authorization', 'test')
-            .send({
-                password: "newPassword"
-            });
+    const saved = await getUserById(user.id);
+    expect(await bcrypt.compare("New_Password_1", saved.password)).toBe(true);
+  });
 
-        logger.info(result.body);
+  it("should update only the name", async () => {
+    const result = await supertest(app)
+      .patch("/api/users/current")
+      .set("Authorization", authHeader())
+      .send({ name: "New Name" });
 
-        expect(result.status).toBe(200);
-        expect(result.body.data.username).toBe("test");
-        expect(result.body.data.email).toBe("sohibul2807@gmail.com");
-        expect(result.body.data.name).toBe("test");
+    expect(result.status).toBe(200);
+    expect(result.body.data.username).toBe("test");
+    expect(result.body.data.email).toBe("test@example.com");
+    expect(result.body.data.name).toBe("New Name");
+  });
 
-        const user = await getTestUser();
-        expect(await bcrypt.compare("newPassword", user.password)).toBe(true);
-    })
+  it("should update only the password and store it hashed", async () => {
+    const result = await supertest(app)
+      .patch("/api/users/current")
+      .set("Authorization", authHeader())
+      .send({ password: "New_Password_1" });
 
-    it('should reject if request invalid', async () => {
-        const result = await supertest(app)
-            .patch("/api/users/current")
-            .set('Authorization', 'salah')
-            .send({});
+    expect(result.status).toBe(200);
 
-        logger.info(result.body);
+    const saved = await getUserById(user.id);
+    expect(saved.password).not.toBe("New_Password_1");
+    expect(await bcrypt.compare("New_Password_1", saved.password)).toBe(true);
+  });
 
-        expect(result.status).toBe(401);
-    })
-})
+  it("should reject if token is invalid", async () => {
+    const result = await supertest(app)
+      .patch("/api/users/current")
+      .set("Authorization", authHeader("wrong-token"))
+      .send({ name: "New Name" });
 
-describe.only('DELETE /api/users/logout', function() {
-    beforeEach(async () => {
-        await createTestUser();
-    });
+    expect(result.status).toBe(401);
+  });
+});
 
-    afterEach(async () => {
-        await removeTestUserRegister();
-    });
+describe("DELETE /api/users/logout", () => {
+  let user;
 
-    it('should can logout', async () => {
-        const result = await supertest(app)
-            .delete("/api/users/logout")
-            .set('Authorization', 'test')
+  beforeEach(async () => {
+    user = await createTestUser();
+  });
 
-        logger.info(result.body);
+  it("should logout and clear the token", async () => {
+    const result = await supertest(app)
+      .delete("/api/users/logout")
+      .set("Authorization", authHeader());
 
-        expect(result.status).toBe(200);
-        expect(result.body.data).toBe("berhasil logout");
+    expect(result.status).toBe(200);
+    expect(result.body.data).toBe("berhasil logout");
 
-        const user = await getTestUserLogout();
-        expect(user.token).toBeNull();
-    });
+    const saved = await getUserById(user.id);
+    expect(saved.token).toBeNull();
+  });
 
-    // it('sholud reject logout if token is invalid', async () => {
-    //     const result = await supertest(app)
-    //         .delete("/api/users/logout")
-    //         .set('Authorization', 'salah')
+  it("should reject if token is invalid", async () => {
+    const result = await supertest(app)
+      .delete("/api/users/logout")
+      .set("Authorization", authHeader("wrong-token"));
 
-    //     logger.info(result.body);
-
-    //     expect(result.status).toBe(401);
-    // });
-})
+    expect(result.status).toBe(401);
+  });
+});
