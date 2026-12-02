@@ -12,7 +12,7 @@ const errorMiddleware = async (err, req, res, next) => {
   }
 
   if (err instanceof ResponseError) {
-    res.status(err.status).json({
+    return res.status(err.status).json({
       errors: err.message,
     });
   }
