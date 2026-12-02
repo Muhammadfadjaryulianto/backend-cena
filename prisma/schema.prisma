@@ -28,7 +28,7 @@ model User {
 
 model Product {
   id           Int    @id @default(autoincrement())
-  cover        String @db.VarChar(200)
+  cover        String? @db.VarChar(200)
   judul_buku   String @db.VarChar(100)
   nama_penulis String @db.VarChar(100)
   deskripsi    String @db.Text
@@ -37,15 +37,4 @@ model Product {
   user         User   @relation(fields: [userId], references: [id]) // Mengacu pada id (UUID) di tabel User
 
   @@map("Products")
-}
-
-model Product_test {
-  id           Int    @id @default(autoincrement())
-  cover        String @db.VarChar(200)
-  judul_buku   String @db.VarChar(100)
-  nama_penulis String @db.VarChar(100)
-  deskripsi    String @db.Text
-  harga        String @db.VarChar(10)
-
-  @@map("Products_test")
 }
