@@ -1,8 +1,12 @@
 # Backend Cena — Book Store API
 
-REST API untuk aplikasi Book Store: autentikasi pengguna dan pengelolaan data buku beserta cover-nya. Setiap pengguna hanya dapat melihat dan mengubah data miliknya sendiri.
+REST API untuk mengelola katalog buku. Pengguna terdaftar mengelola daftar buku miliknya sendiri (judul, penulis, deskripsi, harga, dan cover), dan setiap pengguna hanya dapat mengakses data miliknya.
 
 Dokumentasi endpoint tersedia dalam format OpenAPI (`open-api.yaml`) dan dapat dibuka lewat Swagger UI di `/api-docs` saat aplikasi berjalan.
+
+## Konteks Proyek
+
+Proyek kelompok mata kuliah [nama mata kuliah]. Rancangan awalnya terdiri dari aplikasi mobile untuk mengelola produk dan situs web untuk menampilkan katalog, yang terhubung ke satu backend. Repo ini adalah bagian backend, yang saya bangun dari awal. Aplikasi mobile dikerjakan oleh anggota kelompok lain di repo terpisah. Situs web katalog belum dibuat.
 
 ## Teknologi
 
